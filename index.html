@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台灣歷年漁船數量統計</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+
+  :root {
+    --bg:          #f5f3f0;
+    --bg-card:     #ffffff;
+    --bg-header:   #edeae5;
+    --border:      #d9d4cc;
+    --border-lt:   #ece8e2;
+    --text-1:      #111111;
+    --text-2:      #3a3530;
+    --text-3:      #6a6560;
+    --accent:      #1a1a1a;
+    --accent-s:    #5a4e43;
+    --highlight:   #b8a485;
+    --up:          #c0392b;
+    --down:        #27704a;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text-1);
+    font-family: 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+  }
+
+  /* Header */
+  header {
+    background: var(--bg-header);
+    border-bottom: 1px solid var(--border);
+    padding: 3rem 2.5rem 2.5rem;
+    margin-bottom: 2.5rem;
+  }
+  .header-inner { max-width: 1160px; margin: 0 auto; }
+  .header-en {
+    font-size: 0.78rem;
+    letter-spacing: 0.2em;
+    color: var(--text-3);
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+  }
+  h1 {
+    font-size: 2.1rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    margin-bottom: 0.3rem;
+  }
+  .header-sub { font-size: 1rem; color: var(--text-2); font-weight: 300; }
+
+  /* Container */
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 2rem 5rem; }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+    align-items: flex-end;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 1.6rem 2rem;
+    margin-bottom: 2rem;
+  }
+  .ctrl-group { display:flex; flex-direction:column; gap:0.35rem; }
+  .ctrl-group label {
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    color: var(--text-3);
+    font-weight: 500;
+  }
+  select {
+    background: var(--bg);
+    color: var(--text-1);
+    border: 1px solid var(--border);
+    padding: 0.55rem 2.2rem 0.55rem 0.9rem;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239a9590' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    min-width: 130px;
+    transition: border-color .15s;
+  }
+  select:focus { outline:none; border-color: var(--accent-s); }
+  .source {
+    margin-left:auto; align-self:flex-end;
+    font-size: 0.78rem; color: var(--text-3); line-height:1.75; text-align:right;
+  }
+  .source em { color: var(--accent-s); font-style:normal; }
+
+  /* Section label */
+  .sec-label {
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+    color: var(--text-2);
+    font-weight: 700;
+    border-left: 3px solid var(--highlight);
+    padding-left: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  /* Stats header row */
+  .stats-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+  .stats-header .sec-label { margin-bottom: 0; }
+  .unit-note {
+    font-size: 0.82rem;
+    color: var(--text-3);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+
+  /* Stats grid */
+  .stats {
+    display: grid;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin-bottom: 2rem;
+    align-items: stretch;
+  }
+  .stats-4 { grid-template-columns: repeat(4,1fr); }
+  .stat-card { background: var(--bg-card); padding: 1.6rem 1.8rem; display: flex; flex-direction: column; }
+  .stat-lbl { font-size: 1rem; color: var(--text-2); margin-bottom: 0.4rem; font-weight: 500; white-space: nowrap; }
+  .stat-val { font-size: 2.2rem; font-weight: 700; color: var(--accent); line-height:1.1; }
+  .stat-meta { font-size: 0.95rem; color: var(--text-2); margin-top: 0.2rem; font-weight: 500; }
+  .stat-chg { font-size: 0.88rem; font-weight: 500; margin-top: 0.3rem; min-height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .up   { color: var(--up); }
+  .down { color: var(--down); }
+  .flat { color: var(--text-3); }
+
+  /* Charts */
+  .chart-grid { display:grid; gap:1.5rem; }
+  .chart-card { background:var(--bg-card); border:1px solid var(--border); padding:2rem 2rem 1.8rem; }
+  .chart-title { font-size:1.2rem; font-weight:700; color:var(--accent); margin-bottom:0.25rem; letter-spacing:0.03em; }
+  .chart-desc  { font-size:0.92rem; color:var(--text-2); margin-bottom:1.5rem; font-weight:400; }
+  .chart-wrap  { position:relative; height:320px; }
+
+  /* Range row layout */
+  .range-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.4rem 0 0.2rem;
+  }
+  .range-start, .range-end { flex: 1; min-width: 0; }
+  .range-year {
+    font-size: 0.75rem;
+    color: var(--text-3);
+    font-weight: 500;
+    margin-bottom: 0.1rem;
+    white-space: nowrap;
+  }
+  .range-num {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--accent-s);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .range-unit { font-size: 0.8rem; color: var(--text-3); }
+  .range-arrow {
+    font-size: 1.1rem;
+    color: var(--text-3);
+    flex-shrink: 0;
+    padding-top: 1.2rem;
+  }
+
+  footer {
+    margin-top:3rem; padding-top:1.5rem;
+    border-top:1px solid var(--border-lt);
+    font-size:0.78rem; color:var(--text-3); text-align:center; letter-spacing:0.04em;
+  }
+
+  @media(max-width:768px){
+    .stats-4 { grid-template-columns:repeat(2,1fr); }
+    h1 { font-size:1.5rem; }
+    .stat-val { font-size:1.6rem; }
+    .chart-wrap { height:260px; }
+  }
+  @media(max-width:480px){
+    .stats-4 { grid-template-columns:1fr; }
+    .controls { flex-direction:column; }
+    .source { margin-left:0; text-align:left; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="header-en">Taiwan Fisheries Statistics · Fishing Craft by Years</div>
+    <h1>臺灣歷年漁船數量統計</h1>
+    <p class="header-sub">動力漁船・無動力舢舨・漁筏</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <label>起始年度</label>
+      <select id="ys"></select>
+    </div>
+    <div class="ctrl-group">
+      <label>結束年度</label>
+      <select id="ye"></select>
+    </div>
+    <div class="source">
+      資料來源：農業部漁業署<br>
+      <span id="rangeNote"><em>讀取中…</em></span><br>
+      <span id="lastUpdated"></span>
+    </div>
+  </div>
+
+  <!-- 末年摘要 -->
+  <div class="stats-header">
+    <div class="sec-label" id="lastYearLabel">漁船、漁筏艘數統計</div>
+    <div class="unit-note">單位：艘</div>
+  </div>
+  <div class="stats stats-4" style="margin-bottom:2rem;">
+    <div class="stat-card">
+      <div class="stat-lbl">動力漁船</div>
+      <div class="stat-val" id="v-p">—</div>
+      <div class="stat-chg" id="c-p"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">無動力舢舨</div>
+      <div class="stat-val" id="v-s">—</div>
+      <div class="stat-chg" id="c-s"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">漁筏</div>
+      <div class="stat-val" id="v-r">—</div>
+      <div class="stat-chg" id="c-r"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">合計</div>
+      <div class="stat-val" id="v-t">—</div>
+      <div class="stat-chg" id="c-t"></div>
+    </div>
+  </div>
+
+  <!-- 區間變化 -->
+  <div class="stats-header">
+    <div class="sec-label" id="rangeLabel">區間整體變化</div>
+    <div class="unit-note">單位：艘</div>
+  </div>
+  <div class="stats stats-4" style="margin-bottom:2.5rem;">
+    <div class="stat-card">
+      <div class="stat-lbl">動力漁船</div>
+      <div class="range-row">
+        <div class="range-start"><div class="range-year" id="ry-p"></div><div class="range-num" id="rfv-p">—</div></div>
+        <div class="range-arrow">→</div>
+        <div class="range-end"><div class="range-year" id="rm-p"></div><div class="stat-val" id="rv-p">—</div></div>
+      </div>
+      <div class="stat-chg" id="rc-p"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">無動力舢舨</div>
+      <div class="range-row">
+        <div class="range-start"><div class="range-year" id="ry-s"></div><div class="range-num" id="rfv-s">—</div></div>
+        <div class="range-arrow">→</div>
+        <div class="range-end"><div class="range-year" id="rm-s"></div><div class="stat-val" id="rv-s">—</div></div>
+      </div>
+      <div class="stat-chg" id="rc-s"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">漁筏</div>
+      <div class="range-row">
+        <div class="range-start"><div class="range-year" id="ry-r"></div><div class="range-num" id="rfv-r">—</div></div>
+        <div class="range-arrow">→</div>
+        <div class="range-end"><div class="range-year" id="rm-r"></div><div class="stat-val" id="rv-r">—</div></div>
+      </div>
+      <div class="stat-chg" id="rc-r"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">合計</div>
+      <div class="range-row">
+        <div class="range-start"><div class="range-year" id="ry-t"></div><div class="range-num" id="rfv-t">—</div></div>
+        <div class="range-arrow">→</div>
+        <div class="range-end"><div class="range-year" id="rm-t"></div><div class="stat-val" id="rv-t">—</div></div>
+      </div>
+      <div class="stat-chg" id="rc-t"></div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-title">漁船數量趨勢</div>
+      <div class="chart-desc">動力漁船・無動力舢舨・漁筏　歷年艘數變化</div>
+      <div class="chart-wrap"><canvas id="lineChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">動力漁船噸位結構（累計百分比）</div>
+      <div class="chart-desc">各噸位佔動力漁船總艘數之百分比，可觀察船隊大型化趨勢</div>
+      <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+    </div>
+  </div>
+
+  <footer>資料來源：農業部漁業署・統計年報　／　<span id="footerUpdated"></span></footer>
+</div>
+
+<script>
+// ── 設定 Google Sheets CSV 網址（部署前請替換） ──
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQuFb2t8on4oUm2VygNSs7W8URXX2NdxwFcKK0PqgsT1dZ55YZI64w21c5QbO3XWrVvecZL8N_MFG2Z/pub?output=csv';
+
+const TCOLS = ['噸位_0to4.9','噸位_5to9.9','噸位_10to19.9','噸位_20to49.9','噸位_50to99.9','噸位_100to199.9','噸位_200to499.9','噸位_500to999.9','噸位_1000以上'];
+const TLBLS = ['0–4.9噸','5–9.9噸','10–19.9噸','20–49.9噸','50–99.9噸','100–199.9噸','200–499.9噸','500–999.9噸','1000噸以上'];
+const BAR_COLORS = [
+  '#1d4e89',  // 深藍　　0–4.9噸
+  '#2e86ab',  // 中藍　　5–9.9噸
+  '#48c9b0',  // 青綠　　10–19.9噸
+  '#f9c74f',  // 亮黃　　20–49.9噸
+  '#f8961e',  // 橙　　　50–99.9噸
+  '#f3722c',  // 橙紅　　100–199.9噸
+  '#e63946',  // 紅　　　200–499.9噸
+  '#6a0572',  // 深紫　　500–999.9噸
+  '#2d6a4f',  // 深綠　　1000噸以上
+];
+
+let allData=[], lineChart, barChart;
+
+Chart.defaults.color = '#6a6560';
+Chart.defaults.font.family = "'Noto Sans TC','PingFang TC',sans-serif";
+Chart.defaults.font.size = 13;
+
+function roc(ad){ return ad - 1911; }
+function rocStr(ad){ return `${roc(ad)}年`; }
+function n(v){ return (v||0).toLocaleString(); }
+
+// ── 載入 ──
+async function load(){
+  if(SHEET_URL==='YOUR_GOOGLE_SHEETS_CSV_URL_HERE'){ demo(); return; }
+  try{
+    const r = await fetch(SHEET_URL);
+    const t = await r.text();
+    allData = Papa.parse(t,{header:true,dynamicTyping:true,skipEmptyLines:true}).data;
+    init();
+  } catch(e){ demo(); }
+}
+
+function init(){
+  const years = allData.map(d=>d['西元年']);
+  const s=years[0], e=years[years.length-1];
+  document.getElementById('rangeNote').innerHTML = `涵蓋年份：${rocStr(s)} – ${rocStr(e)}`;
+  setLastUpdated();
+  initSel(years);
+  render();
+}
+
+function initSel(years){
+  ['ys','ye'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.innerHTML='';
+    years.forEach(y=>el.appendChild(new Option(`${roc(y)}年`,y)));
+  });
+  document.getElementById('ys').value = years[0];
+  document.getElementById('ye').value = years[years.length-1];
+  document.getElementById('ys').addEventListener('change',()=>{
+    if(+document.getElementById('ye').value < +document.getElementById('ys').value)
+      document.getElementById('ye').value = document.getElementById('ys').value;
+    render();
+  });
+  document.getElementById('ye').addEventListener('change',()=>{
+    if(+document.getElementById('ys').value > +document.getElementById('ye').value)
+      document.getElementById('ys').value = document.getElementById('ye').value;
+    render();
+  });
+}
+
+function filtered(){
+  const s=+document.getElementById('ys').value, e=+document.getElementById('ye').value;
+  return allData.filter(d=>d['西元年']>=s&&d['西元年']<=e);
+}
+
+// ── 統計卡片 ──
+function updateStats(data){
+  if(!data.length) return;
+  const last=data[data.length-1], prev=data.length>=2?data[data.length-2]:null, first=data[0];
+  const lastR=rocStr(last['西元年']), prevR=prev?rocStr(prev['西元年']):null, firstR=rocStr(first['西元年']);
+
+  // 末年
+  const lp=last['動力漁船_總艘數']||0, ls=last['無動力舢舨_艘數']||0, lr=last['漁筏_艘數']||0, lt=lp+ls+lr;
+  const pp=prev?(prev['動力漁船_總艘數']||0):null;
+  const ps=prev?(prev['無動力舢舨_艘數']||0):null;
+  const pr=prev?(prev['漁筏_艘數']||0):null;
+  const pt=prev?(pp+ps+pr):null;
+
+  document.getElementById('lastYearLabel').textContent = `漁船、漁筏艘數統計（${roc(last['西元年'])}年度）`;
+
+  setVal('v-p',n(lp));
+  setVal('v-s',n(ls));
+  setVal('v-r',n(lr));
+  setVal('v-t',n(lt));
+
+  if(prev){
+    setYoY('c-p',lp,pp,prevR);
+    setYoY('c-s',ls,ps,prevR);
+    setYoY('c-r',lr,pr,prevR);
+    setYoY('c-t',lt,pt,prevR);
+  } else {
+    ['c-p','c-s','c-r','c-t'].forEach(id=>{ document.getElementById(id).textContent=''; });
+  }
+
+  // 區間變化
+  const fp=first['動力漁船_總艘數']||0, fs=first['無動力舢舨_艘數']||0, fr=first['漁筏_艘數']||0, ft=fp+fs+fr;
+
+  document.getElementById('rangeLabel').textContent = `區間整體變化（${roc(first['西元年'])}年 → ${roc(last['西元年'])}年）`;
+
+  setVal('rv-p',n(lp)); document.getElementById('rm-p').textContent=lastR; setRangeStart('ry-p','rfv-p',fp,firstR);
+  setVal('rv-s',n(ls)); document.getElementById('rm-s').textContent=lastR; setRangeStart('ry-s','rfv-s',fs,firstR);
+  setVal('rv-r',n(lr)); document.getElementById('rm-r').textContent=lastR; setRangeStart('ry-r','rfv-r',fr,firstR);
+  setVal('rv-t',n(lt)); document.getElementById('rm-t').textContent=lastR; setRangeStart('ry-t','rfv-t',ft,firstR);
+
+  setRange('rc-p',lp,fp,firstR);
+  setRange('rc-s',ls,fs,firstR);
+  setRange('rc-r',lr,fr,firstR);
+  setRange('rc-t',lt,ft,firstR);
+}
+
+function setVal(vid,val){
+  document.getElementById(vid).textContent=val;
+}
+
+function setRangeStart(yid,vid,val,yearStr){
+  document.getElementById(yid).textContent=yearStr;
+  document.getElementById(vid).textContent=n(val);
+}
+
+function setYoY(id,cur,prev,prevRoc){
+  const d=cur-prev, pct=prev?((d/prev)*100).toFixed(1):'—';
+  const cls=d>0?'up':d<0?'down':'flat', sign=d>0?'▲':d<0?'▼':'－';
+  const el=document.getElementById(id);
+  el.className='stat-chg '+cls;
+  el.textContent=`${sign} ${Math.abs(d).toLocaleString()}（${Math.abs(pct)}%）較${prevRoc}`;
+}
+
+function setRange(id,last,first,firstRoc){
+  const d=last-first, pct=first?((d/first)*100).toFixed(1):'—';
+  const cls=d>0?'up':d<0?'down':'flat', sign=d>0?'▲':d<0?'▼':'－';
+  const el=document.getElementById(id);
+  el.className='stat-chg '+cls;
+  el.textContent=`${sign} ${Math.abs(d).toLocaleString()}（${Math.abs(pct)}%）`;
+}
+
+// ── 折線圖 ──
+function renderLine(data){
+  const lbls=data.map(d=>`${roc(d['西元年'])}`);
+  const mkDs=(label,key,color,fill,skipZero=false)=>({
+    label, fill,
+    data: data.map(d=>{
+      const v = d[key]||0;
+      return (skipZero && v===0) ? null : v;
+    }),
+    borderColor:color, backgroundColor:fill,
+    borderWidth:2,
+    pointRadius: data.length>25?2:4,
+    pointHoverRadius:6, tension:0.3,
+    spanGaps: false,
+  });
+  const ds=[
+    mkDs('動力漁船','動力漁船_總艘數','#3d3730','rgba(61,55,48,0.07)'),
+    mkDs('無動力舢舨','無動力舢舨_艘數','#8b6f47','rgba(139,111,71,0.07)'),
+    mkDs('漁筏','漁筏_艘數','#c8b89a','rgba(200,184,154,0.07)', true),
+  ];
+
+  const tooltip={
+    backgroundColor:'#fff', titleColor:'#3d3730', bodyColor:'#5a5550',
+    borderColor:'#d9d4cc', borderWidth:1, padding:12,
+    titleFont:{size:13,weight:'700'}, bodyFont:{size:13},
+    callbacks:{
+      title: i=>`民國${i[0].label}年`,
+      label: c=>` ${c.dataset.label}：${c.parsed.y.toLocaleString()} 艘`
+    }
+  };
+
+  if(lineChart) lineChart.destroy();
+  lineChart = new Chart(document.getElementById('lineChart'),{
+    type:'line', data:{labels:lbls,datasets:ds},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{labels:{color:'#3a3530',boxWidth:12,padding:18,font:{size:13}}},
+        tooltip
+      },
+      scales:{
+        x:{grid:{color:'#ece8e2'},ticks:{maxTicksLimit:12,font:{size:12}}},
+        y:{grid:{color:'#ece8e2'},ticks:{font:{size:12},callback:v=>v.toLocaleString()}}
+      }
+    }
+  });
+}
+
+// ── 堆疊長條圖 ──
+function renderBar(data){
+  const lbls=data.map(d=>`${roc(d['西元年'])}`);
+  const ds=TCOLS.map((col,i)=>({
+    label:TLBLS[i],
+    data:data.map(d=>{
+      const tot=TCOLS.reduce((s,c)=>s+(d[c]||0),0);
+      return tot>0?+((d[col]/tot)*100).toFixed(2):0;
+    }),
+    backgroundColor:BAR_COLORS[i], borderColor:'transparent', borderWidth:0
+  }));
+
+  const tooltip={
+    backgroundColor:'#fff', titleColor:'#3d3730', bodyColor:'#5a5550',
+    borderColor:'#d9d4cc', borderWidth:1, padding:12,
+    titleFont:{size:13,weight:'700'}, bodyFont:{size:12},
+    callbacks:{
+      title:i=>`民國${i[0].label}年`,
+      label:c=>` ${c.dataset.label}：${c.parsed.y.toFixed(1)}%`
+    }
+  };
+
+  if(barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById('barChart'),{
+    type:'bar', data:{labels:lbls,datasets:ds},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{position:'bottom',labels:{color:'#3a3530',boxWidth:10,padding:10,font:{size:11}}},
+        tooltip
+      },
+      scales:{
+        x:{stacked:true,grid:{color:'#ece8e2'},ticks:{maxTicksLimit:12,font:{size:12}}},
+        y:{stacked:true,grid:{color:'#ece8e2'},min:0,max:100,ticks:{font:{size:12},callback:v=>v+'%'}}
+      }
+    }
+  });
+}
+
+function render(){
+  const data=filtered();
+  if(!data.length) return;
+  updateStats(data);
+  renderLine(data);
+  renderBar(data);
+}
+
+// ── Demo 資料 ──
+function demo(){
+  const csv=`西元年,民國年,動力漁船_總艘數,動力漁船_總噸數,動力漁船_總馬力,噸位_0to4.9,噸位_5to9.9,噸位_10to19.9,噸位_20to49.9,噸位_50to99.9,噸位_100to199.9,噸位_200to499.9,噸位_500to999.9,噸位_1000以上,無動力舢舨_艘數,無動力舢舨_噸數,漁筏_艘數
+1975,64,12002,431230.88,1213455,3928,2619,2017,1816,253,802,553,11,3,4406,5701.32,12737
+1976,65,11849,407514.01,1167004,3853,2638,2123,1768,240,679,533,12,3,3551,3264.98,11643
+1977,66,12031,450908.76,1194989,3872,2636,2248,1799,286,651,524,13,2,3086,2995.42,11542
+1978,67,12682,418774.61,1277188,3928,2638,2457,2135,369,634,508,11,2,3085,2877.22,12257
+1979,68,13457,455453.52,1435605,4013,2603,2548,2679,472,591,535,14,2,2976,2486.99,13607
+1980,69,13901,476479.79,1529579,4176,2681,2591,2768,536,567,563,17,2,2742,1968.94,13982
+1981,70,13938,487470.32,1571690,4250,2702,2574,2700,530,566,594,19,3,2603,1884.61,19346
+1982,71,14018,488848.35,1612238,4341,2677,2672,2623,541,531,610,20,3,2392,1760.03,17676
+1983,72,14246,501728.57,1712972,4370,2686,2797,2585,599,570,615,20,4,2242,1691.08,18372
+1984,73,14537,552408.08,1944297,4520,2666,2794,2723,565,540,683,36,10,2158,1574.32,17349
+1985,74,14310,584414.99,2098254,4263,2581,2735,2828,619,500,718,56,10,1751,1230.91,21210
+1986,75,14614,622268.5,2272291,4344,2568,2751,2954,687,470,747,81,12,1826,1305.72,19652
+1987,76,14863,707945.09,2577991,4264,2495,2831,3009,832,522,756,138,16,1899,1250.03,19497
+1988,77,15250,801171.74,2943692,4435,2399,2727,3083,1038,546,788,219,15,1963,1308.16,18271
+1989,78,15895,917958.48,3335162,4661,2419,2742,3142,1222,557,813,317,22,1993,1336.37,16066
+1990,79,15706,968472.93,3493504,4678,2325,2612,3032,1273,560,825,375,26,1810,1098.68,16785
+1991,80,14747,942007.83,3464494,4489,2055,2376,2850,1294,517,757,373,36,1495,1003.48,16796
+1992,81,14275,926702.6,3503879,4465,1904,2182,2771,1332,530,676,374,41,1222,837.58,17597
+1993,82,13298,908986.24,3496900,4155,1718,1991,2529,1329,505,651,379,41,1390,918.56,15240
+1994,83,13268,911578.16,3600564,4294,1652,1900,2514,1329,498,656,382,43,1147,711.96,15147
+1995,84,13865,898419.46,3665443,5202,1550,1789,2518,1317,416,647,384,42,0,0,0
+1996,85,13018,885606.14,3772736,5036,1308,1633,2249,1295,412,654,389,42,1081,679.84,14010
+1997,86,13192,894783.04,3872136,5246,1259,1580,2274,1312,423,662,394,42,1026,656.69,14211
+1998,87,12571,815074.18,3823100,5353,1113,1426,2112,1248,369,542,370,38,870,587.63,13720
+1999,88,12669,817077.67,3883817,5433,1101,1435,2109,1272,369,542,370,38,508,425.1,13823
+2000,89,12333,810105.6,3891960,5389,1083,1354,1939,1268,357,530,373,40,517,413.8,13302
+2001,90,13286,818229.72,3960372,6210,1161,1451,1906,1269,322,546,381,40,389,271.52,13783
+2002,91,13337,821720.27,4104850,6260,1145,1427,1911,1297,325,550,384,38,368,249.62,13273
+2003,92,13399,825614.94,4142295,6422,1110,1422,1906,1270,271,556,403,39,332,241.44,12642
+2004,93,13519,826913.15,4163892,6530,1107,1439,1887,1304,261,550,402,39,239,261.81,12984
+2005,94,13463,807245.65,4189609.7,6444,1104,1488,1888,1323,259,526,394,37,219,159.43,12630
+2006,95,13382,743736.48,4143932.9,6505,1016,1528,1875,1359,264,456,343,36,211,146.89,12562
+2007,96,13022,727210.97,4092008.9,6294,945,1523,1844,1374,231,454,321,36,200,137.69,12120
+2008,97,12956,694666.38,4034211.4,6341,944,1467,1863,1391,188,423,303,36,168,108.83,11505
+2009,98,12685,665123.56,3963180.3,6169,931,1467,1842,1397,185,371,287,36,159,104.79,11329
+2010,99,12779,674950.74,3993889.45,6245,870,1482,1836,1444,202,373,288,39,156,112.88,10953
+2011,100,12295,621524.3,3870105.95,6192,816,1406,1720,1362,179,306,280,34,173,121.62,10868
+2012,101,12276,619419.48,4019252.65,6238,798,1391,1725,1395,152,240,294,43,166,116.7,10717
+2013,102,12159,604676.51,3943450.02,6443,806,1399,1539,1255,149,231,292,45,164,116.18,10621
+2014,103,12174,590603.57,3960145.43,6478,804,1430,1535,1226,151,233,270,47,149,105.67,10448
+2015,104,12260,596658.22,4061855.03,6555,795,1452,1533,1210,154,244,267,50,140,100.34,10295
+2016,105,12318,592445.09,4112813.6,6605,791,1441,1565,1200,156,253,257,50,140,102.91,10109
+2017,106,12353,580554.69,4115327.7,6672,786,1441,1572,1183,158,251,235,55,135,97.01,9945
+2018,107,12173,571041.12,4103996.7,6635,762,1406,1565,1128,156,235,223,63,91,66.46,9644
+2019,108,12101,554040.55,4070856.5,6659,754,1403,1533,1098,154,219,213,68,77,59.98,9511
+2020,109,12181,553706.52,4127808,6729,766,1404,1546,1077,161,219,208,71,71,54.69,9520
+2021,110,12182,554508.19,4155710.1,6752,769,1401,1534,1033,191,226,201,75,75,62.53,9470
+2022,111,12178,562960.8,4183060.3,6783,770,1396,1487,1010,226,232,182,92,73,58.62,9457
+2023,112,12188,567570.56,4221021.9,6807,777,1390,1453,959,286,246,174,96,80,68.55,9378
+2024,113,12159,562380.64,4244170.2,6824,766,1385,1439,866,370,248,141,120,81,69.69,9331`;
+
+  allData=Papa.parse(csv,{header:true,dynamicTyping:true,skipEmptyLines:true}).data;
+  document.getElementById('rangeNote').innerHTML=`64年 – 113年　<em>（展示模式）</em>`;
+  setLastUpdated();
+  initSel(allData.map(d=>d['西元年']));
+  render();
+}
+
+function setLastUpdated(){
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth()+1).padStart(2,'0');
+  const d = String(now.getDate()).padStart(2,'0');
+  const hh = String(now.getHours()).padStart(2,'0');
+  const mm = String(now.getMinutes()).padStart(2,'0');
+  const txt = `資料載入時間：${y}/${m}/${d} ${hh}:${mm}`;
+  const el1 = document.getElementById('lastUpdated');
+  const el2 = document.getElementById('footerUpdated');
+  if(el1) el1.textContent = txt;
+  if(el2) el2.textContent = txt;
+}
+
+load();
+</script>
+</body>
+</html>
